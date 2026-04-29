@@ -3,6 +3,95 @@ document.addEventListener("DOMContentLoaded", () => {
   const activitySelect = document.getElementById("activity");
   const signupForm = document.getElementById("signup-form");
   const messageDiv = document.getElementById("message");
+  const authBtn = document.getElementById("auth-btn");
+  const loggedInLabel = document.getElementById("logged-in-label");
+  const loginModal = document.getElementById("login-modal");
+  const loginSubmitBtn = document.getElementById("login-submit-btn");
+  const loginCancelBtn = document.getElementById("login-cancel-btn");
+  const loginError = document.getElementById("login-error");
+
+  // Auth state
+  let sessionToken = sessionStorage.getItem("teacherToken");
+  let teacherUsername = sessionStorage.getItem("teacherUsername");
+
+  function isLoggedIn() {
+    return !!sessionToken;
+  }
+
+  function updateAuthUI() {
+    if (isLoggedIn()) {
+      authBtn.textContent = "👤 Logout";
+      loggedInLabel.textContent = `Logged in as ${teacherUsername}`;
+      loggedInLabel.classList.remove("hidden");
+      signupForm.closest("section").classList.remove("hidden");
+    } else {
+      authBtn.textContent = "👤 Login";
+      loggedInLabel.classList.add("hidden");
+      signupForm.closest("section").classList.add("hidden");
+    }
+  }
+
+  // Auth button click
+  authBtn.addEventListener("click", () => {
+    if (isLoggedIn()) {
+      // Logout
+      fetch("/logout", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      }).finally(() => {
+        sessionToken = null;
+        teacherUsername = null;
+        sessionStorage.removeItem("teacherToken");
+        sessionStorage.removeItem("teacherUsername");
+        updateAuthUI();
+        fetchActivities();
+      });
+    } else {
+      loginModal.classList.remove("hidden");
+      document.getElementById("login-username").focus();
+    }
+  });
+
+  loginCancelBtn.addEventListener("click", () => {
+    loginModal.classList.add("hidden");
+    loginError.classList.add("hidden");
+  });
+
+  loginSubmitBtn.addEventListener("click", async () => {
+    const username = document.getElementById("login-username").value.trim();
+    const password = document.getElementById("login-password").value;
+    loginError.classList.add("hidden");
+
+    try {
+      const response = await fetch(
+        `/login?username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`,
+        { method: "POST" }
+      );
+      const result = await response.json();
+      if (response.ok) {
+        sessionToken = result.token;
+        teacherUsername = result.username;
+        sessionStorage.setItem("teacherToken", sessionToken);
+        sessionStorage.setItem("teacherUsername", teacherUsername);
+        loginModal.classList.add("hidden");
+        document.getElementById("login-username").value = "";
+        document.getElementById("login-password").value = "";
+        updateAuthUI();
+        fetchActivities();
+      } else {
+        loginError.textContent = result.detail || "Invalid credentials";
+        loginError.classList.remove("hidden");
+      }
+    } catch (error) {
+      loginError.textContent = "Login failed. Please try again.";
+      loginError.classList.remove("hidden");
+    }
+  });
+
+  // Allow pressing Enter in the password field to submit
+  document.getElementById("login-password").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") loginSubmitBtn.click();
+  });
 
   // Function to fetch activities from API
   async function fetchActivities() {
@@ -30,7 +119,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 ${details.participants
                   .map(
                     (email) =>
-                      `<li><span class="participant-email">${email}</span><button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button></li>`
+                      `<li><span class="participant-email">${email}</span>${isLoggedIn() ? `<button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button>` : ""}</li>`
                   )
                   .join("")}
               </ul>
@@ -80,6 +169,7 @@ document.addEventListener("DOMContentLoaded", () => {
         )}/unregister?email=${encodeURIComponent(email)}`,
         {
           method: "DELETE",
+          headers: { Authorization: `Bearer ${sessionToken}` },
         }
       );
 
@@ -124,6 +214,7 @@ document.addEventListener("DOMContentLoaded", () => {
         )}/signup?email=${encodeURIComponent(email)}`,
         {
           method: "POST",
+          headers: { Authorization: `Bearer ${sessionToken}` },
         }
       );
 
@@ -156,5 +247,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Initialize app
+  updateAuthUI();
   fetchActivities();
 });
